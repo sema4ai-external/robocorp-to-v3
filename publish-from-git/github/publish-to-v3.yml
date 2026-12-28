@@ -1,28 +1,28 @@
 # Publishes one robot to its Sema4.ai v3 task package on every push to main.
 # Quick start: copy to .github/workflows/, one file per robot, and change the lines marked <--.
 # Guide: https://github.com/sema4ai-external/robocorp-to-v3/tree/main/publish-from-git
-name: Publish my-robot to v3              # <--
+name: Publish my-robot to v3  # <--
 
 on:
   push:
     branches: [main]
-    paths: ["robots/my-robot/**"]         # <-- the folder holding robot.yaml
-  workflow_dispatch:                      # "Run workflow" publishes it at any time
+    paths: ["robots/my-robot/**"]  # <-- the folder holding robot.yaml
+  workflow_dispatch:  # "Run workflow" publishes it at any time
 
 permissions:
   contents: read
 
 env:
-  ROBOT_DIR: robots/my-robot              # <-- the same folder
-  V3_URL: https://us3.sema4.ai            # <-- your v3 address
-  WORKSPACE_ID: 00000000-0000-0000-0000-000000000000   # <-- "Account ID" (-w) in Publish with rcc
-  PACKAGE_ID: 00000000-0000-0000-0000-000000000000     # <-- package id (-r) in Publish with rcc
-  RCC_URL: https://cdn.sema4.ai/rcc/releases/v21.6.0/linux64/rcc   # workspace API keys need v21.6.0 or later
+  ROBOT_DIR: robots/my-robot  # <-- the same folder
+  V3_URL: https://us3.sema4.ai  # <-- your v3 address
+  WORKSPACE_ID: <workspace id>  # <-- "Account ID" (-w) in Publish with rcc
+  PACKAGE_ID: <package id>  # <-- package id (-r) in Publish with rcc
+  RCC_URL: https://cdn.sema4.ai/rcc/releases/latest/linux64/rcc  # to pin a version, use v21.6.0 or later in place of latest
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    concurrency: publish-my-robot         # <-- one publish at a time
+    concurrency: publish-my-robot  # <-- one publish at a time
     steps:
       - uses: actions/checkout@v5
       - name: Install rcc

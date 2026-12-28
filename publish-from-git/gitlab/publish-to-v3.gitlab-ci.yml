@@ -5,11 +5,11 @@
 
 .publish-to-v3:
   stage: deploy
-  image: buildpack-deps:curl              # any amd64 Linux image with curl
+  image: buildpack-deps:curl  # any amd64 Linux image with curl
   variables:
-    V3_URL: https://us3.sema4.ai          # <-- your v3 address
-    WORKSPACE_ID: 00000000-0000-0000-0000-000000000000   # <-- "Account ID" (-w) in Publish with rcc
-    RCC_URL: https://cdn.sema4.ai/rcc/releases/v21.6.0/linux64/rcc   # workspace API keys need v21.6.0 or later
+    V3_URL: https://us3.sema4.ai  # <-- your v3 address
+    WORKSPACE_ID: <workspace id>  # <-- "Account ID" (-w) in Publish with rcc
+    RCC_URL: https://cdn.sema4.ai/rcc/releases/latest/linux64/rcc  # to pin a version, use v21.6.0 or later in place of latest
   script:
     - curl -fsSL -o /tmp/rcc "$RCC_URL" && chmod +x /tmp/rcc
     - export RCC_CREDENTIALS_ID="${V3_WORKSPACE_API_KEY}:${V3_URL}/api/v1/rc/rcc/"
@@ -19,13 +19,13 @@
       --source-commit="$CI_COMMIT_SHA" --source-branch="$CI_COMMIT_REF_NAME"
       --source-folder="$ROBOT_DIR" --source-message="$CI_COMMIT_TITLE"
 
-publish-my-robot:                         # <--
+publish-my-robot:  # <--
   extends: .publish-to-v3
-  resource_group: publish-my-robot        # <-- one publish at a time
+  resource_group: publish-my-robot  # <-- one publish at a time
   variables:
-    ROBOT_DIR: robots/my-robot            # <-- the folder holding robot.yaml
-    PACKAGE_ID: 00000000-0000-0000-0000-000000000000     # <-- package id (-r) in Publish with rcc
+    ROBOT_DIR: robots/my-robot  # <-- the folder holding robot.yaml
+    PACKAGE_ID: <package id>  # <-- package id (-r) in Publish with rcc
   rules:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes: ["robots/my-robot/**/*"]   # <-- the same folder
-    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH   # "New pipeline"
+      changes: ["robots/my-robot/**/*"]  # <-- the same folder
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH  # "New pipeline"

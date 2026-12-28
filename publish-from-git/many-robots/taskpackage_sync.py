@@ -13,8 +13,8 @@ publishes to one environment. --environment may be left out when the file names 
   Any:  --all publishes every folder mapped for the environment; --dry-run only prints.
 
 Environment variables: V3_WORKSPACE_API_KEY (workspace API key, bpwk_...), V3_URL (instance,
-unless the environment names its own url), RCC_VERSION (default v21.6.0, the first version that
-accepts workspace API keys). Standard library only, so it runs on stock CI images.
+unless the environment names its own url), RCC_VERSION (default latest; workspace API keys
+need v21.6.0 or later). Standard library only, so it runs on stock CI images.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_MAPPING = SCRIPT_DIR / "v3-packages.yaml"
-DEFAULT_RCC_VERSION = "v21.6.0"  # the first version that accepts workspace API keys
+DEFAULT_RCC_VERSION = "latest"  # workspace API keys need v21.6.0 or later
 RCC_DOWNLOAD = "https://cdn.sema4.ai/rcc/releases/{version}/linux64/rcc"
 MANIFESTS = ("robot.yaml", "package.yaml")
 

@@ -5,23 +5,23 @@
 #   Run workflow, from a branch -> DEV package, from that branch.
 # Copy to .github/workflows/, one file per robot, and change the lines marked <--.
 # Guide: https://github.com/sema4ai-external/robocorp-to-v3/blob/main/publish-from-git/dev-prod.md
-name: Publish my-robot to v3              # <--
+name: Publish my-robot to v3  # <--
 
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
-    tags: ["my-robot/v*"]                 # <-- path filters don't apply to tags
-    paths: ["robots/my-robot/**"]         # <-- the folder holding robot.yaml
+    tags: ["my-robot/v*"]  # <-- path filters don't apply to tags
+    paths: ["robots/my-robot/**"]  # <-- the folder holding robot.yaml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  ROBOT_DIR: robots/my-robot              # <-- the same folder
-  RCC_URL: https://cdn.sema4.ai/rcc/releases/v21.6.0/linux64/rcc   # workspace API keys need v21.6.0 or later
+  ROBOT_DIR: robots/my-robot  # <-- the same folder
+  RCC_URL: https://cdn.sema4.ai/rcc/releases/latest/linux64/rcc  # to pin a version, use v21.6.0 or later in place of latest
 
 jobs:
   plan:
@@ -40,11 +40,11 @@ jobs:
     if: github.ref_type == 'branch' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: v3-dev
-    concurrency: v3-dev-my-robot            # <-- one publish at a time
+    concurrency: v3-dev-my-robot  # <-- one publish at a time
     env:
-      V3_URL: https://us3.sema4.ai        # <-- your DEV v3 address
-      WORKSPACE_ID: 00000000-0000-0000-0000-000000000000   # <-- DEV workspace
-      PACKAGE_ID: 00000000-0000-0000-0000-000000000000     # <-- DEV package
+      V3_URL: https://us3.sema4.ai  # <-- your DEV v3 address
+      WORKSPACE_ID: <DEV workspace id>  # <--
+      PACKAGE_ID: <DEV package id>  # <--
     steps:
       - uses: actions/checkout@v5
       - name: Install rcc
@@ -61,12 +61,12 @@ jobs:
   prod:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    environment: v3-prod                # waits for a required reviewer before it starts
-    concurrency: v3-prod-my-robot            # <-- one publish at a time
+    environment: v3-prod  # waits for a required reviewer before it starts
+    concurrency: v3-prod-my-robot  # <-- one publish at a time
     env:
-      V3_URL: https://us3.sema4.ai        # <-- your PROD v3 address
-      WORKSPACE_ID: 00000000-0000-0000-0000-000000000000   # <-- PROD workspace
-      PACKAGE_ID: 00000000-0000-0000-0000-000000000000     # <-- PROD package
+      V3_URL: https://us3.sema4.ai  # <-- your PROD v3 address
+      WORKSPACE_ID: <PROD workspace id>  # <--
+      PACKAGE_ID: <PROD package id>  # <--
     steps:
       - uses: actions/checkout@v5
       - name: Install rcc

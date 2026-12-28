@@ -41,7 +41,7 @@ The file uses a small subset of YAML (nested `key: value`, comments, quotes), so
 |---|---|
 | `V3_WORKSPACE_API_KEY` | The workspace API key, `bpwk_...`. |
 | `V3_URL` | The v3 address. |
-| `RCC_VERSION` | rcc version to download. Default `v21.6.0`, the first that accepts workspace API keys. |
+| `RCC_VERSION` | rcc version to download. Default `latest`. To pin one, use `v21.6.0` or later. |
 | `V3_PACKAGES_FILE` | The mapping file, when not passed with `--mapping`. |
 
 The script exits with 1 when a publish fails, and with 2 for a setup problem such as a bad tag or a missing id. It runs on Linux (x86-64), and never writes the key to disk or prints it.

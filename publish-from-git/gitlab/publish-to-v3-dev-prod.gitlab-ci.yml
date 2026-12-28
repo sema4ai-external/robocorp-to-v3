@@ -8,9 +8,9 @@
 # Guide: https://github.com/sema4ai-external/robocorp-to-v3/blob/main/publish-from-git/gitlab.md
 
 .v3-rcc:
-  image: buildpack-deps:curl              # any amd64 Linux image with curl
+  image: buildpack-deps:curl  # any amd64 Linux image with curl
   variables:
-    RCC_URL: https://cdn.sema4.ai/rcc/releases/v21.6.0/linux64/rcc   # workspace API keys need v21.6.0 or later
+    RCC_URL: https://cdn.sema4.ai/rcc/releases/latest/linux64/rcc  # to pin a version, use v21.6.0 or later in place of latest
   before_script:
     - curl -fsSL -o /tmp/rcc "$RCC_URL" && chmod +x /tmp/rcc
 
@@ -35,41 +35,41 @@
   extends: .v3-publish
   environment: v3-dev
   variables:
-    V3_URL: https://us3.sema4.ai          # <-- your DEV v3 address
-    WORKSPACE_ID: 00000000-0000-0000-0000-000000000000   # <-- DEV workspace
+    V3_URL: https://us3.sema4.ai  # <-- your DEV v3 address
+    WORKSPACE_ID: <DEV workspace id>  # <--
 
 .v3-prod:
   extends: .v3-publish
-  environment: v3-prod                    # protected environment: waits for approval
+  environment: v3-prod  # protected environment: waits for approval
   variables:
-    V3_URL: https://us3.sema4.ai          # <-- your PROD v3 address
-    WORKSPACE_ID: 00000000-0000-0000-0000-000000000000   # <-- PROD workspace
+    V3_URL: https://us3.sema4.ai  # <-- your PROD v3 address
+    WORKSPACE_ID: <PROD workspace id>  # <--
 
 # --- my-robot -----------------------------------------------------------------------------------
 
-my-robot-plan:                            # <--
+my-robot-plan:  # <--
   extends: .v3-plan
   variables:
-    ROBOT_DIR: robots/my-robot            # <-- the folder holding robot.yaml
+    ROBOT_DIR: robots/my-robot  # <-- the folder holding robot.yaml
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
-my-robot-dev:                             # <--
+my-robot-dev:  # <--
   extends: .v3-dev
-  resource_group: v3-dev-my-robot         # <-- one publish at a time
+  resource_group: v3-dev-my-robot  # <-- one publish at a time
   variables:
-    ROBOT_DIR: robots/my-robot            # <--
-    PACKAGE_ID: 00000000-0000-0000-0000-000000000000     # <-- DEV package
+    ROBOT_DIR: robots/my-robot  # <--
+    PACKAGE_ID: <DEV package id>  # <--
   rules:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes: ["robots/my-robot/**/*"]   # <--
+      changes: ["robots/my-robot/**/*"]  # <--
     - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH
 
-my-robot-prod:                            # <--
+my-robot-prod:  # <--
   extends: .v3-prod
-  resource_group: v3-prod-my-robot        # <--
+  resource_group: v3-prod-my-robot  # <--
   variables:
-    ROBOT_DIR: robots/my-robot            # <--
-    PACKAGE_ID: 00000000-0000-0000-0000-000000000000     # <-- PROD package
+    ROBOT_DIR: robots/my-robot  # <--
+    PACKAGE_ID: <PROD package id>  # <--
   rules:
-    - if: $CI_COMMIT_TAG =~ /^my-robot\/v[0-9]/   # <--
+    - if: $CI_COMMIT_TAG =~ /^my-robot\/v[0-9]/  # <--
