@@ -12,9 +12,9 @@ publishes to one environment. --environment may be left out when the file names 
         every folder that has a PROD package.
   Any:  --all publishes every folder mapped for the environment; --dry-run only prints.
 
-Environment variables: V3_RCC_CREDENTIALS (rcc access credential, identifier:secret), V3_URL
-(instance, unless the environment names its own url), RCC_VERSION (default v19.0.1).
-Standard library only, so it runs on stock CI images.
+Environment variables: V3_WORKSPACE_API_KEY (workspace API key, bpwk_...), V3_URL (instance,
+unless the environment names its own url), RCC_VERSION (default v21.6.0, the first version that
+accepts workspace API keys). Standard library only, so it runs on stock CI images.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -33,7 +32,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_MAPPING = SCRIPT_DIR / "v3-packages.yaml"
-DEFAULT_RCC_VERSION = "v19.0.1"
+DEFAULT_RCC_VERSION = "v21.6.0"  # the first version that accepts workspace API keys
 RCC_DOWNLOAD = "https://cdn.sema4.ai/rcc/releases/{version}/linux64/rcc"
 MANIFESTS = ("robot.yaml", "package.yaml")
 
@@ -147,32 +146,19 @@ def select_by_tag(targets: list[Target], tag: str) -> list[Target]:
 # --- rcc ----------------------------------------------------------------------------------------
 
 
-def prepare_rcc(work_dir: Path, url: str, credentials: str) -> list[str]:
-    """Return an rcc command prefix configured for the instance and credential, in a private home."""
-    os.environ["ROBOCORP_HOME"] = str(work_dir / "robocorp")  # keeps the credential out of shared config
-    rcc = shutil.which("rcc")
-    if rcc is None:
-        version = os.environ.get("RCC_VERSION", DEFAULT_RCC_VERSION)
-        rcc = str(work_dir / "rcc")
-        urllib.request.urlretrieve(RCC_DOWNLOAD.format(version=version), rcc)
-        os.chmod(rcc, os.stat(rcc).st_mode | stat.S_IXUSR)
-    print("rcc", subprocess.run([rcc, "version"], check=True, capture_output=True, text=True).stdout.strip())
-
-    # The instance serves its own rcc profile, which points rcc at the instance's rcc endpoint.
-    profile = work_dir / "rcc-profile.yaml"
+def prepare_rcc(work_dir: Path, url: str, api_key: str) -> str:
+    """Download rcc, and give it the key through the environment, so the key is never saved to disk."""
+    version = os.environ.get("RCC_VERSION") or DEFAULT_RCC_VERSION
+    rcc = str(work_dir / "rcc")
     try:
-        urllib.request.urlretrieve(f"{url}/.well-known/rcc-profile.yaml", profile)
+        urllib.request.urlretrieve(RCC_DOWNLOAD.format(version=version), rcc)
     except OSError as exc:
-        raise SyncError(f"could not download {url}/.well-known/rcc-profile.yaml: {exc}") from exc
-    subprocess.run([rcc, "configuration", "import", "-f", str(profile), "--switch"], check=True, capture_output=True)
-
-    # rcc echoes the credential when adding it, so its output never reaches the log.
-    added = subprocess.run(
-        [rcc, "configuration", "credentials", credentials, "--account", "ci", "--default"], capture_output=True, check=False
-    )
-    if added.returncode != 0:
-        raise SyncError("rcc did not accept V3_RCC_CREDENTIALS (expected identifier:secret)")
-    return [rcc]
+        raise SyncError(f"could not download rcc {version}: {exc}") from exc
+    os.chmod(rcc, os.stat(rcc).st_mode | stat.S_IXUSR)
+    os.environ["SEMA4AI_HOME"] = str(work_dir / "home")
+    os.environ["RCC_CREDENTIALS_ID"] = f"{api_key}:{url}/api/v1/rc/rcc/"
+    print("rcc", subprocess.run([rcc, "version"], check=True, capture_output=True, text=True).stdout.strip())
+    return rcc
 
 
 # --- Main ---------------------------------------------------------------------------------------
@@ -216,19 +202,25 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     url = (environment.get("url") or os.environ.get("V3_URL") or "").rstrip("/")
-    credentials = os.environ.get("V3_RCC_CREDENTIALS", "")
+    api_key = os.environ.get("V3_WORKSPACE_API_KEY", "").strip()
     if not url:
         raise SyncError("set V3_URL, or a url for the environment in the mapping file")
-    if not credentials:
-        raise SyncError("V3_RCC_CREDENTIALS is not set")
+    if not api_key.startswith("bpwk_"):
+        raise SyncError("V3_WORKSPACE_API_KEY is not set to a workspace API key (bpwk_...)")
+    source = [
+        f"--source-commit={git('rev-parse', 'HEAD', cwd=repo_root)}",
+        f"--source-branch={args.tag or os.environ.get('GITHUB_REF_NAME') or os.environ.get('CI_COMMIT_REF_NAME') or ''}",
+        f"--source-message={git('log', '-1', '--format=%s', cwd=repo_root)}",
+    ]
 
     failed = False
     with tempfile.TemporaryDirectory() as tmp:
-        rcc = prepare_rcc(Path(tmp), url, credentials)
+        rcc = prepare_rcc(Path(tmp), url, api_key)
         for target in targets:
             print(f"--- Publishing {target.folder} -> {args.environment} package {target.package_id}", flush=True)
             pushed = subprocess.run(
-                [*rcc, "cloud", "push", "--account", "ci", "-d", str(repo_root / target.folder), "-r", target.package_id, "-w", workspace],
+                [rcc, "cloud", "push", "-d", str(repo_root / target.folder), "-r", target.package_id, "-w", workspace]
+                + [*source, f"--source-folder={target.folder}"],
                 check=False,
             )
             if pushed.returncode == 0:

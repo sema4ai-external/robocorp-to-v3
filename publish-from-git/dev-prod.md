@@ -30,10 +30,10 @@ flowchart LR
 | Stage | What happens | Gate |
 |---|---|---|
 | **Develop** | Work on a short-lived branch, and run the robot locally with rcc or VS Code. | None |
-| **Review** | Open a pull request. The `plan` check lists the DEV packages the merge will publish, and fails if the mapping is broken. | Required review and a passing `plan` check, on a protected `main` |
-| **Integrate** | Merging publishes each changed robot to its DEV package. | Only through a reviewed pull request |
+| **Review** | Open a pull request. The `plan` check packages the robot with rcc, and fails when the folder or a valid `robot.yaml` is missing. | Required review and a passing `plan` check, on a protected `main` |
+| **Integrate** | Merging publishes the robot to its DEV package, when its folder changed. | Only through a reviewed pull request |
 | **Test** | Run the robot's DEV workflow in v3 and check the results. | Your test sign-off |
-| **Release** | Tag the tested commit: `invoice-bot/v1.2.0` releases one robot, `v1.2.0` releases them all. The job waits for an approver, then publishes to PROD. | Protected tags, and required reviewers on `v3-prod` |
+| **Release** | Tag the tested commit, for example `invoice-bot/v1.2.0`. The job waits for an approver, then publishes to PROD. | Protected tags, and required reviewers on `v3-prod` |
 | **Operate** | v3 workflows run the newest PROD version. Roll back or hotfix as described [below](#rollback). | Same as Release |
 
 ## In Git
@@ -51,11 +51,11 @@ gitGraph
     commit id: "add retry"
     checkout main
     merge orders-retry id: "PR 13 to DEV"
-    commit id: "PR 14 to DEV" tag: "v1.3.0"
+    commit id: "PR 14 to DEV" tag: "orders-bot/v1.3.0"
 ```
 
 * **PROD runs exactly what DEV tested.** A tag points at a commit that is already on `main`, so the bundle that reaches PROD is the one DEV ran, byte for byte.
-* **"What's in PROD?" is answered by the latest release tag.** v3 doesn't record the commit yet, so the tag and the CI run are the record.
+* **"What's in PROD?" is answered by the latest release tag.** v3 also records the commit and the tag with each version.
 * **Robots release independently.** One repository can hold many robots, and a tag with a robot's name releases only that one.
 * **Avoid a `dev` branch beside `main`.** Promoting between branches makes them drift apart through hotfixes and two-way merges, and PROD ends up running a merge result that never ran in DEV.
 
@@ -77,7 +77,7 @@ flowchart LR
 * **Separate workspaces** keep DEV runs away from production secrets, assets and workers. Package, secret and asset names can be identical in both, because a robot reads whichever workspace it runs in. This matches how most Control Room customers split their environments.
 * **Package pairs** are fine for small teams and trials.
 
-The mapping file is the same for both; only the ids differ.
+The workflow file is the same for both; only the ids differ.
 
 ## Setup
 
@@ -90,38 +90,26 @@ For each robot, create a DEV package, either in your DEV workspace or next to th
 Under **Settings → Rules → Rulesets**:
 
 * **Branch ruleset for `main`:** require a pull request with at least one approval, and require the status check `plan`.
-* **Tag ruleset for `*/v*` and `v*`:** restrict creation, update and deletion, with release managers in the bypass list.
+* **Tag ruleset for `*/v*`:** restrict creation, update and deletion, with release managers in the bypass list.
 
 ### 3. Create the environments
 
 Under **Settings → Environments**:
 
-| Environment | Settings | Secret `V3_RCC_CREDENTIALS` |
+| Environment | Settings | Secret `V3_WORKSPACE_API_KEY` |
 |---|---|---|
-| `v3-dev` | None | A credential that can publish to the DEV packages |
-| `v3-prod` | **Required reviewers:** your release approvers. **Deployment branches and tags:** tags `*/v*` and `v*` only. | A credential that can publish to the PROD packages |
+| `v3-dev` | None | A key from the DEV workspace |
+| `v3-prod` | **Required reviewers:** your release approvers. **Deployment branches and tags:** tags `*/v*` only. | A key from the PROD workspace |
 
-Then delete the repository secret from the quick start. An environment secret reaches only jobs that pass that environment's rules, while a repository secret reaches every run from any branch. Keep `V3_URL` as a repository variable.
+Then delete the repository secret from the quick start. An environment secret reaches only jobs that pass that environment's rules, while a repository secret reaches every run from any branch.
 
 In a private repository, environments need GitHub Pro, Team or Enterprise, and required reviewers need Enterprise Cloud.
 
-### 4. Switch the mapping and the workflow
+### 4. Switch the workflow
 
-Rename `default` to `dev` in `v3-publish/v3-packages.yaml`, and add `prod`. See [`v3-packages-dev-prod.yaml`](v3-packages-dev-prod.yaml):
+Replace the contents of your workflow file with [`github/publish-to-v3-dev-prod.yml`](github/publish-to-v3-dev-prod.yml). Change the lines marked `<--`: the robot's folder and name, and the workspace and package ids for DEV and for PROD. Use one file per robot.
 
-```yaml
-environments:
-  dev:
-    workspace: <dev account id>
-  prod:
-    workspace: <prod account id>   # same as dev for package pairs
-packages:
-  robots/invoice-bot:
-    dev: <dev package id>
-    prod: <prod package id>
-```
-
-Replace `.github/workflows/publish-to-v3.yml` with [`github/publish-to-v3-dev-prod.yml`](github/publish-to-v3-dev-prod.yml), keeping the file name. Push. A changed mapping publishes every robot to DEV once.
+Merge it through a pull request. The merge publishes to DEV only when the robot's folder changed; to publish right away, use **Actions → Run workflow**.
 
 ## Day to day
 
@@ -156,7 +144,7 @@ gitGraph
 
 1. Branch from the tag: `git switch -c hotfix-invoice-bot invoice-bot/v1.2.0`.
 2. Commit the fix and push the branch.
-3. Under **Actions → Publish to v3 → Run workflow**, choose the hotfix branch. This publishes every robot from that branch to DEV, where you test the fix. Afterwards, run the workflow on `main` to put DEV back on `main`.
+3. Under **Actions**, open the robot's workflow, choose **Run workflow** and pick the hotfix branch. This publishes the robot from that branch to DEV, where you test the fix. Afterwards, run the workflow on `main` to put DEV back on `main`.
 4. Tag the fix `invoice-bot/v1.2.1`, and release it as usual.
 5. Merge the hotfix branch back to `main` through a pull request.
 
