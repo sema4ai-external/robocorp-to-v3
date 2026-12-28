@@ -1,46 +1,75 @@
-# DRAFT: not yet run on GitLab.
-# Publishes robot folders to Sema4.ai v3 task packages through DEV and PROD:
-#   Merge request              -> check: lists what the merge will publish to DEV.
-#   Push to the default branch -> DEV packages, for each mapped folder that changed.
-#   Tag <release>/v1.2.0       -> that robot's PROD package, after approval of the v3-prod environment.
-#   Tag v1.2.0                 -> every robot's PROD package, after approval.
-# Include from .gitlab-ci.yml and see publish-from-git/gitlab.md in
-# https://github.com/sema4ai-external/robocorp-to-v3.
+# Publishes one robot to Sema4.ai v3 task packages through DEV and PROD:
+#   Merge request              -> plan: checks that rcc can package the robot.
+#   Push to the default branch -> DEV package, when the robot's folder changed.
+#   Tag my-robot/v1.2.0        -> PROD package, after approval of the v3-prod environment.
+#   New pipeline, from a branch -> DEV package, from that branch.
+# Include from .gitlab-ci.yml, and change the lines marked <--.
+# More robots: copy the three my-robot jobs below, once per robot.
+# Guide: https://github.com/sema4ai-external/robocorp-to-v3/blob/main/publish-from-git/gitlab.md
 
-.publish-to-v3:
-  stage: deploy
-  image: python:3.12                    # includes git, which the script uses
-
-publish-to-v3-plan:
-  extends: .publish-to-v3
+.v3-rcc:
+  image: buildpack-deps:curl  # any amd64 Linux image with curl
   variables:
-    GIT_DEPTH: 0
+    RCC_URL: https://cdn.sema4.ai/rcc/releases/latest/linux64/rcc  # to pin a version, use v21.6.0 or later in place of latest
+  before_script:
+    - curl -fsSL -o /tmp/rcc "$RCC_URL" && chmod +x /tmp/rcc
+
+.v3-plan:
+  extends: .v3-rcc
+  stage: test
+  script:
+    - /tmp/rcc robot wrap --directory "$ROBOT_DIR" --zipfile /tmp/robot.zip
+
+.v3-publish:
+  extends: .v3-rcc
+  stage: deploy
+  script:
+    - export RCC_CREDENTIALS_ID="${V3_WORKSPACE_API_KEY}:${V3_URL}/api/v1/rc/rcc/"
+    - >-
+      /tmp/rcc cloud push
+      --workspace "$WORKSPACE_ID" --robot "$PACKAGE_ID" --directory "$ROBOT_DIR"
+      --source-commit="$CI_COMMIT_SHA" --source-branch="$CI_COMMIT_REF_NAME"
+      --source-folder="$ROBOT_DIR" --source-message="$CI_COMMIT_TITLE"
+
+.v3-dev:
+  extends: .v3-publish
+  environment: v3-dev
+  variables:
+    V3_URL: https://us3.sema4.ai  # <-- your DEV v3 address
+    WORKSPACE_ID: <DEV workspace id>  # <--
+
+.v3-prod:
+  extends: .v3-publish
+  environment: v3-prod  # protected environment: waits for approval
+  variables:
+    V3_URL: https://us3.sema4.ai  # <-- your PROD v3 address
+    WORKSPACE_ID: <PROD workspace id>  # <--
+
+# --- my-robot -----------------------------------------------------------------------------------
+
+my-robot-plan:  # <--
+  extends: .v3-plan
+  variables:
+    ROBOT_DIR: robots/my-robot  # <-- the folder holding robot.yaml
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-  script:
-    - python3 v3-publish/taskpackage_sync.py --environment dev --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --dry-run
 
-publish-to-v3-dev:
-  extends: .publish-to-v3
-  environment: v3-dev
-  resource_group: v3-dev                # one publish per environment at a time
+my-robot-dev:  # <--
+  extends: .v3-dev
+  resource_group: v3-dev-my-robot  # <-- one publish at a time
   variables:
-    GIT_DEPTH: 0                        # the script compares with the previous push
+    ROBOT_DIR: robots/my-robot  # <--
+    PACKAGE_ID: <DEV package id>  # <--
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
-      variables:
-        SYNC_ARGS: --base $CI_COMMIT_BEFORE_SHA
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"
-      variables:
-        SYNC_ARGS: --all
-  script:
-    - python3 v3-publish/taskpackage_sync.py --environment dev $SYNC_ARGS
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: ["robots/my-robot/**/*"]  # <--
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH
 
-publish-to-v3-prod:
-  extends: .publish-to-v3
-  environment: v3-prod                  # protected environment: waits for approval
-  resource_group: v3-prod
+my-robot-prod:  # <--
+  extends: .v3-prod
+  resource_group: v3-prod-my-robot  # <--
+  variables:
+    ROBOT_DIR: robots/my-robot  # <--
+    PACKAGE_ID: <PROD package id>  # <--
   rules:
-    - if: $CI_COMMIT_TAG =~ /^([^\/]+\/)?v[0-9]/
-  script:
-    - python3 v3-publish/taskpackage_sync.py --environment prod --tag "$CI_COMMIT_TAG"
+    - if: $CI_COMMIT_TAG =~ /^my-robot\/v[0-9]/  # <--

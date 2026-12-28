@@ -1,39 +1,31 @@
 # Reference
 
-## The mapping file
+## `rcc cloud push`
 
-| Key | Meaning |
+| Option | Meaning |
 |---|---|
-| `environments.<name>.workspace` | Account id of the v3 workspace that environment publishes to. Required. |
-| `environments.<name>.url` | v3 address for that environment. Optional; defaults to `V3_URL`. |
-| `packages.<folder>` | A folder holding `robot.yaml` or `package.yaml`, relative to the repository root. |
-| `packages.<folder>.<environment>` | The package id in that environment. A robot with no id for an environment isn't published there. |
-| `packages.<folder>.release` | The name in release tags (`<release>/v1.2.0`). Defaults to the folder's last part. |
+| `--workspace` | The workspace id: "Account ID" (`-w`) under **Publish → Publish with rcc**. |
+| `--robot` | The task package id (`-r`) in the same place. It stays the same when the package is renamed. |
+| `--directory` | The folder holding `robot.yaml`. |
+| `--source-commit`, `--source-branch`, `--source-folder`, `--source-message` | Optional. Where the version came from; v3 records them with the version. Write them as `--option=value`. |
 
-A robot without a task package yet: create one in v3 by uploading the robot, or with the `rcc cloud new` command in the package's **Publish with rcc** dialog. Package ids stay the same when a package is renamed in v3. The file uses a small subset of YAML (nested `key: value`, comments, quotes), so the script needs no YAML library.
+`RCC_CREDENTIALS_ID` holds the key and the address: `<key>:<v3 address>/api/v1/rc/rcc/`. rcc reads it from the environment and doesn't save it.
 
-## `taskpackage_sync.py`
+**A robot without a task package yet:** create one in v3 by uploading the robot, or with rcc. The command prints the new package id:
 
-| Option | Publishes |
-|---|---|
-| `--base <commit>` | Each mapped robot whose folder changed since `<commit>`. Every robot when `<commit>` is missing, all zeros (a new branch) or unknown, or when the mapping file changed. |
-| `--tag <tag>` | `<release>/v…` publishes that robot; `v…` publishes every robot in the environment. Any other tag is an error. |
-| `--all` | Every mapped robot. |
-| `--environment <name>` | Which environment in the mapping. Optional when the mapping names only one. |
-| `--mapping <file>` | Another mapping file. The default is `v3-packages.yaml` next to the script. |
-| `--dry-run` | Prints what would be published, without contacting v3. |
+```bash
+rcc cloud new --workspace <workspace id> --robot "Invoice bot" --json
+```
 
-| Environment variable | Meaning |
-|---|---|
-| `V3_RCC_CREDENTIALS` | The access credential, `identifier:secret`. |
-| `V3_URL` | The v3 address, for example `https://us3.sema4.ai`. |
-| `RCC_VERSION` | rcc to download when it isn't on `PATH`. Default `v19.0.1`. |
-| `V3_PACKAGES_FILE` | The mapping file, when not passed with `--mapping`. |
+## The workspace API key
 
-The script exits with 1 when a publish fails, and with 2 for a setup problem such as a bad tag or a missing id. It keeps rcc's settings in a temporary folder and never prints the credential.
+* **It belongs to the workspace, not to a person.** It keeps working when people leave, and v3 shows the key's name as the publisher.
+* **Give it read and write access to task packages, and nothing else.** That is enough for everything in this guide.
+* **It isn't limited to one package.** Keep DEV and PROD in separate workspaces, each with its own key, so the DEV key can't reach PROD.
+* **Keep it in your CI's secrets,** never in the repository. Replace it by creating a new key, updating the secret, and then revoking the old one in v3.
 
-## Current limits
+## Good to know
 
-* **The credential is personal, for now.** It publishes as the person who created it, in every workspace where they can publish, and it stops working when they lose that access. Until v3 has workspace-scoped API keys that rcc accepts, use the credential of a person or a dedicated CI user who belongs only to the workspaces CI publishes to. When those keys arrive, only the `V3_RCC_CREDENTIALS` values change.
-* **v3 doesn't record which commit a version came from yet.** A version published this way shows "rcc push" and who published it. Until v3 records the commit, the CI run and the release tag are your record of it.
+* **Every push adds a version,** even when nothing changed. Workflows always run the latest version.
+* **rcc can't download packages from v3 yet.** `rcc cloud pull` and `rcc cloud download` return 404. Git is where your source lives.
 * **v3 also has Publish from GitHub.** A package can be linked to a GitHub repository, branch and folder under **Publish → Publish from GitHub**. Each version is then published by pressing Publish in v3, not on push. A linked package refuses `rcc cloud push`, so choose one method per package.
